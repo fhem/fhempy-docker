@@ -480,6 +480,7 @@ jobs:
     if: always() && !failure() && !cancelled()
     permissions:
       contents: write
+      actions: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -489,28 +490,18 @@ jobs:
           # the team allowed to push to main) instead of GITHUB_TOKEN
           token: ${{ github.event_name == 'release' && secrets.BOT_PUSH_TOKEN || github.token }}
       
-      - uses: actions/download-artifact@v8
-        if: ${{ !startsWith(github.ref, 'refs/heads/push-action') }}
-        with:
-          pattern: artifact-*
-          merge-multiple: true
-          path: build-artifact
-
-      # download-artifact only sees the first 1000 artifacts of a run, without this check
-      # modules beyond that limit would silently be missing in the README
-      - name: Check results of all modules
+      # actions/download-artifact only lists the first 1000 artifacts of a run, with the
+      # many module x platform artifacts results of single modules went missing (random
+      # ones, e.g. "Results of 3 module(s) missing: arp_presence pyit600 remote_access").
+      # Request the result of each module by its name instead; the script fails if one is missing.
+      - name: Download results of all modules
         if: ${{ !startsWith(github.ref, 'refs/heads/push-action') }}
         env:
+          GH_TOKEN: ${{ github.token }}
           MATRIX: ${{ needs.prepare_matrix.outputs.matrix }}
         run: |
-          expected=$(jq -r '.include[].module' <<< "${MATRIX}" | sort -u)
-          found=$(find build-artifact -name '*_result.md' -printf '%f\n' | sed 's/_result\.md$//' | sort -u)
-          missing=$(comm -23 <(echo "${expected}") <(echo "${found}"))
-          if [ -n "${missing}" ]; then
-            echo "::error::Results of $(echo "${missing}" | wc -l) module(s) missing: $(paste -sd ' ' <<< "${missing}")"
-            exit 1
-          fi
-          echo "Results of all $(echo "${expected}" | wc -l) modules available"
+          jq -r '.include[].module' <<< "${MATRIX}" | sort -u \
+            | ./scripts/fetch-results.sh "${GITHUB_RUN_ID}" build-artifact
 
       - name: Find image String
         if: ${{ !startsWith(github.ref, 'refs/heads/push-action') }}  
