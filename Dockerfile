@@ -2,7 +2,7 @@
 
 
 # Building wheels for later useage
-FROM python:3.13.18-trixie@sha256:0bb0e853c470a5226d6c32322c4acf37db1d13ec430f053b1967fa1b29e8210c AS builder-base
+FROM python:3.13.18-trixie@sha256:def32d6e9780cf554d693678b68fa7f93c44e667c053cc1332d6407cce4ea902 AS builder-base
 
     
 RUN <<eot
