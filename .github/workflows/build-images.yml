@@ -22,6 +22,10 @@ jobs:
       REGISTRY: ghcr.io
       # github.repository as <account>/<repo>
       IMAGE_NAME: ${{ github.repository }}
+      # Every build would upload a .dockerbuild artifact. With ~270 digests, 85 result files and
+      # these records the run exceeds 1000 artifacts, and download-artifact only lists the first
+      # 1000, so the merge jobs miss digests of the modules that finished last.
+      DOCKER_BUILD_RECORD_UPLOAD: false
     strategy:
       # two parts run at the same time, 5 + 5 as before
       max-parallel: 5
