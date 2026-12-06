@@ -170,7 +170,16 @@ jobs:
             {"platform":"linux/arm64","runner":"ubuntu-24.04-arm","archdir":"linux_arm64","scope":"arm64"},
             {"platform":"linux/arm/v7","runner":"ubuntu-24.04-arm","archdir":"linux_arm_v7","scope":"armv7"}
           ]'
-          echo "matrix=$(echo "$MODULES" | jq -c --argjson p "$PLATFORMS" '{include: [.include[] as $m | $p[] | $m + .]}')" >> $GITHUB_OUTPUT
+          MATRIX=$(echo "$MODULES" | jq -c --argjson p "$PLATFORMS" '{include: [.include[] as $m | $p[] | $m + .]}')
+          # GitHub creates no jobs at all for a matrix with more than 256 entries. buildImages would
+          # then fail without any job, but merge would still run for every module and fail in
+          # "check digests". Fail here instead: buildImages and merge are skipped, the error is visible once.
+          COUNT=$(jq '.include | length' <<< "$MATRIX")
+          if [ "$COUNT" -gt 256 ]; then
+            echo "::error::Build matrix has $COUNT jobs, GitHub allows at most 256 per matrix. Split buildImages into several matrices."
+            exit 1
+          fi
+          echo "matrix=${MATRIX}" >> $GITHUB_OUTPUT
 
 
   buildImages:
