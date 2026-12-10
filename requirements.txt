@@ -1,2 +1,2 @@
-fhempy==2.28.2
+fhempy==2.28.3
 setuptools   # Fixes missing dependencys to setuptools in some packages
