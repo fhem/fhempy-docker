@@ -171,7 +171,7 @@ jobs:
             {"platform":"linux/arm64","runner":"ubuntu-24.04-arm","archdir":"linux_arm64","scope":"arm64"},
             {"platform":"linux/arm/v7","runner":"ubuntu-24.04-arm","archdir":"linux_arm_v7","scope":"armv7"}
           ]'
-          MATRIX=$(echo "$MODULES" | jq -c --argjson p "$PLATFORMS" '{include: [.include[] as $m | $p[] | $m + .]}')
+          MATRIX=$(echo "$MODULES" | jq -c --argjson p "$PLATFORMS" '{include: [.include[] as $m | $p[] | select($m.armv7 != false or .scope != "armv7") | $m + .]}')
           # GitHub creates no jobs at all for a matrix with more than 256 entries. The matrix is
           # split into two parts (built by build-images.yml, called twice). If even two parts are
           # not enough, fail here instead: buildImages and merge are skipped, the error is visible once.
@@ -237,8 +237,10 @@ jobs:
         working-directory: ${{ runner.temp }}/digests
         run: |
           ls -l
-          # amd64, arm64, armv7
-          [ "$(ls | wc -l)" -eq 3 ] || { echo "digests of not all platforms available for ${{ matrix.module }}"; exit 1; }
+          # amd64, arm64 and armv7 (armv7 is skipped for modules with armv7=false, see scripts/get-deps.sh)
+          EXPECTED=3
+          [ "${{ matrix.armv7 }}" = "false" ] && EXPECTED=2
+          [ "$(ls | wc -l)" -eq "$EXPECTED" ] || { echo "digests of not all platforms available for ${{ matrix.module }} (expected $EXPECTED)"; exit 1; }
 
       - name: Setup Docker buildx
         uses: docker/setup-buildx-action@v4

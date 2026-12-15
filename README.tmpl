@@ -12,6 +12,8 @@ If you want two modules, you have to start two containers.
 
 On a Raspberry Pi 5 (64 bit OS) docker pulls the `linux/arm64` variant automatically. The `linux/arm/v7` images are not able to start there.
 
+The module `piper` is not built for `linux/arm/v7`: its dependency `lameenc` has no armv7 wheel and no source distribution on PyPI.
+
 
 # How to use with docker-compose
 
