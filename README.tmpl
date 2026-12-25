@@ -15,6 +15,17 @@ On a Raspberry Pi 5 (64 bit OS) docker pulls the `linux/arm64` variant automatic
 The module `piper` is not built for `linux/arm/v7`: its dependency `lameenc` has no armv7 wheel and no source distribution on PyPI.
 
 
+# Image tags
+
+The version of the images is the fhempy version they contain.
+
+| Tag | Content |
+|-----|---------|
+| `X.Y.Z` | newest build of fhempy X.Y.Z |
+| `X.Y.Z.N` | N-th rebuild of fhempy X.Y.Z (e.g. new base image) |
+| `X` | newest build of fhempy major version X |
+| `latest` | newest build |
+
 # How to use with docker-compose
 
 Running fhempy in a docker environment is done by starting the container and connect it within the same network as your fhem container: 

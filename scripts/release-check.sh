@@ -1,12 +1,15 @@
 #!/bin/bash
-# Decides whether the scheduled patch release is due.
+# Decides whether the scheduled release is due.
 #
 # Usage: scripts/release-check.sh [ref]    (default: HEAD)
 #
-# A release is due if there are commits since the last release tag (vX.Y.Z,
-# reachable from ref). The README update commits of the release workflow are
-# ignored. If one of the commits is a major update, no patch release is made,
-# the next release has to be created manually with a new major or minor version.
+# The release version is the fhempy version pinned in requirements.txt. Its first
+# release is tagged vX.Y.Z, every rebuild vX.Y.Z.1, vX.Y.Z.2, ...
+#
+# A release is due if there are commits since the last release tag (vX.Y.Z or
+# vX.Y.Z.N, reachable from ref, test prereleases ending in .0 don't count). The
+# README update commits of the release workflow are ignored. If one of the commits
+# is a major update, no release is made, it has to be created manually.
 #
 # A commit counts as major update if
 #   - its pull request has the label $MAJOR_LABEL (Renovate sets it, see renovate.json)
@@ -46,17 +49,22 @@ if [ -n "${GH_TOKEN:-}" ] && [ -n "${GITHUB_REPOSITORY:-}" ]; then
 fi
 
 sha=$(git rev-parse "${REF}^{commit}")
-last_tag=$(git tag --merged "$sha" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)
+last_tag=$(git tag --merged "$sha" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+(\.[1-9][0-9]*)?$' | sort -V | tail -n 1 || true)
 if [ -z "$last_tag" ]; then
-  echo "::error::No release tag (vX.Y.Z) found in the history of ${REF}"
+  echo "::error::No release tag (vX.Y.Z or vX.Y.Z.N) found in the history of ${REF}"
   exit 1
 fi
 
-IFS=. read -r major minor patch <<< "${last_tag#v}"
-next_tag="v${major}.${minor}.$((10#$patch + 1))"
-if git rev-parse -q --verify "refs/tags/${next_tag}" > /dev/null; then
-  echo "::error::Tag ${next_tag} already exists, but is not reachable from ${REF}"
+version=$(git show "${sha}:requirements.txt" | sed -nE 's/^fhempy==([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*(#.*)?$/\1/p')
+if [ -z "$version" ]; then
+  echo "::error::No pinned fhempy version (fhempy==X.Y.Z) in requirements.txt of ${REF}"
   exit 1
+fi
+# all tags count, also those which are not reachable from ref
+next_tag="v${version}"
+if git rev-parse -q --verify "refs/tags/${next_tag}" > /dev/null; then
+  build=$(git tag --list "v${version}.*" | sed "s/^v${version//./\\.}\.//" | grep -E '^[0-9]+$' | sort -n | tail -n 1 || true)
+  next_tag="v${version}.$((10#${build:-0} + 1))"
 fi
 
 commits=0
@@ -98,7 +106,7 @@ if [ "$commits" -eq 0 ]; then
   out major false
   out release false
 elif [ "${#major_commits[@]}" -gt 0 ]; then
-  reason="Major update since ${last_tag}, a patch release is not appropriate. Please create the release manually with a new major or minor version."
+  reason="Major update since ${last_tag}, no automatic release. Please check the update and create the release ${next_tag} manually."
   echo "::warning::${reason}"
   out major true
   out release false
