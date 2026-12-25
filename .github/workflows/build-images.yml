@@ -169,9 +169,9 @@ jobs:
         id: meta
         uses: docker/metadata-action@v6.2.0
         with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}_${{ matrix.module }}
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}_${{ matrix.name }}
           labels: |
-            org.opencontainers.image.title=${{ env.IMAGE_NAME }}_${{ matrix.module }}
+            org.opencontainers.image.title=${{ env.IMAGE_NAME }}_${{ matrix.name }}
 
       # Every platform is pushed by digest only, the tags are set on the manifest list in the merge job
       - name: Build and push Docker image by digest
@@ -182,7 +182,7 @@ jobs:
           platforms: ${{ matrix.platform }}
           labels: ${{ steps.meta.outputs.labels }}
           target: runtime
-          outputs: type=image,name=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}_${{ matrix.module }},push-by-digest=true,name-canonical=true,push=${{ github.event_name == 'release' }}
+          outputs: type=image,name=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}_${{ matrix.name }},push-by-digest=true,name-canonical=true,push=${{ github.event_name == 'release' }}
           cache-from: |
             type=gha,scope=base_image_stage_${{ matrix.scope }}
           build-args: |
@@ -203,7 +203,7 @@ jobs:
       - name: Upload digest
         uses: actions/upload-artifact@v7
         with:
-          name: digests-${{ matrix.module }}-${{ matrix.archdir }}
+          name: digests-${{ matrix.name }}-${{ matrix.archdir }}
           path: ${{ runner.temp }}/digests/*
           if-no-files-found: error
           retention-days: 1

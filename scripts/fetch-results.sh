@@ -1,5 +1,5 @@
 #!/bin/bash
-# Downloads the result artifact (artifact-<module>) of every module of a workflow run.
+# Downloads the result artifact (artifact-<name>, name = module with / replaced by -) of every module of a workflow run.
 #
 # Usage: scripts/fetch-results.sh <run-id> <target-dir> < module-list
 #
