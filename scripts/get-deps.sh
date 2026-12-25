@@ -25,7 +25,7 @@ do
     elif [[ "$i" =~ ^(seatconnect|skodaconnect|miio|xiaomi_gateway3|xiaomi_gateway3_device|pyit600|esphome|tuya|homekit)$ ]]; then 
         ADD_PKGS="rustc cargo"
     fi
-    JSON=$(echo "$JSON" | jq -c --argjson REQUIREMENTS $REQS --arg PACKAGES "$ADD_PKGS" --arg M "$i" --argjson ARMV7 "$ARMV7" '.include += [{"module": $M, "requirements": $REQUIREMENTS, "PKGS" : $PACKAGES, "armv7": $ARMV7} ]')
+    JSON=$(echo "$JSON" | jq -c --argjson REQUIREMENTS $REQS --arg PACKAGES "$ADD_PKGS" --arg M "$i" --argjson ARMV7 "$ARMV7" '.include += [{"module": $M, "name": ($M | gsub("/"; "-")), "requirements": $REQUIREMENTS, "PKGS" : $PACKAGES, "armv7": $ARMV7} ]')
 done
 [ -z ${GITHUB_RUN_ID+x} ] && echo "$JSON" || echo "matrix=$JSON" >> $GITHUB_OUTPUT
 
