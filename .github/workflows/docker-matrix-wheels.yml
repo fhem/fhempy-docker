@@ -22,6 +22,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     outputs:
       fhempyV: ${{steps.split_fhempyV.outputs.result}}
+      fhempyMajor: ${{steps.split_fhempyV.outputs.major}}
     strategy:
       fail-fast: false
       matrix:
@@ -48,7 +49,19 @@ jobs:
       - name: Split fhempy Version
         id: split_fhempyV
         run: |
-          echo "result=$(grep '^fhempy' requirements.txt | cut -d '=' -f3)" >> $GITHUB_OUTPUT
+          version=$(grep '^fhempy' requirements.txt | cut -d '=' -f3)
+          echo "result=${version}" >> $GITHUB_OUTPUT
+          echo "major=${version%%.*}" >> $GITHUB_OUTPUT
+
+      # The image tags are derived from the fhempy version and the release tag (see "Extract
+      # Docker metadata"). Fail before the long build if both don't fit together.
+      - name: Check release tag
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          FHEMPY_VERSION: ${{ steps.split_fhempyV.outputs.result }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: ./scripts/check-release-tag.sh "${TAG}" "${FHEMPY_VERSION}" "${PRERELEASE}"
 
       - name: Set up QEMU
         if: matrix.scope == 'armv7'
@@ -209,7 +222,7 @@ jobs:
 
   merge:
     runs-on: ubuntu-latest
-    needs: [buildImages_a, buildImages_b, prepare_matrix]
+    needs: [buildImages_a, buildImages_b, prepare_matrix, prepare_build]
     # run per module, even if other modules failed; a module with a failed platform fails in "check digests"
     if: ${{ always() && !cancelled() && needs.buildImages_a.result != 'skipped' }}
     permissions:
@@ -245,17 +258,24 @@ jobs:
       - name: Setup Docker buildx
         uses: docker/setup-buildx-action@v4
 
+      # Release tags are vX.Y.Z (first release of a fhempy version) and vX.Y.Z.N (rebuilds).
+      # The latter is no semver, therefore type=semver can't be used. The tags which move to
+      # newer builds (fhempy version, its major and latest) are only set by stable releases.
       - name: Extract Docker metadata
         id: meta
         uses: docker/metadata-action@v6.2.0
+        env:
+          STABLE: ${{ github.event_name == 'release' && !github.event.release.prerelease }}
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}_${{ matrix.name }}
           flavor: |
-             latest= ${{ fromJSON('["auto", "false"]')[github.event.release.prerelease == 1] }}
+            latest=false
           tags: |
+            type=match,pattern=v(.*),group=1,priority=900
+            type=raw,value=${{ needs.prepare_build.outputs.fhempyV }},enable=${{ env.STABLE }}
+            type=raw,value=${{ needs.prepare_build.outputs.fhempyMajor }},enable=${{ env.STABLE }}
+            type=raw,value=latest,enable=${{ env.STABLE }}
             type=ref,enable=true,priority=600,prefix=pr-,suffix=,event=pr
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}},enable=${{ github.event.release.prerelease == 0 }}
             type=ref,event=branch
             type=ref,event=pr
             type=ref,event=tag
@@ -266,7 +286,7 @@ jobs:
         env:
           TAGS: ${{ steps.meta.outputs.tags }}
         run: |
-          [ -n "${TAGS}" ] || { echo "::error::No image tag generated for ref ${{ github.ref }}, release tags must be valid semver, e.g. v2.0.0 or v2.0.0-alpha.1"; exit 1; }
+          [ -n "${TAGS}" ] || { echo "::error::No image tag generated for ref ${{ github.ref }}"; exit 1; }
 
       - name: Install cosign
         if: github.event_name == 'release'
@@ -356,14 +376,9 @@ jobs:
       - name: Update docs (readme.md)
         if: ${{ !startsWith(github.ref, 'refs/heads/push-action') }}
         env:
-          REF_NAME: ${{ github.ref_name }}
+          IMAGE_TAG: ${{ needs.prepare_build.outputs.fhempyV }}
         run: |
-          # Image tag for the examples: semver releases are published without "v" (1.8.0),
-          # other tags only as they are named (see "Extract Docker metadata")
-          IMAGE_TAG="$REF_NAME"
-          if [[ "$IMAGE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
-            IMAGE_TAG="${IMAGE_TAG#v}"
-          fi
+          # the examples use the image tag of the fhempy version (see "Extract Docker metadata")
           cat build-artifact/*_result.md  > modules.md
           IMAGE_LIST=$(cat modules.md)
           echo "$IMAGE_LIST"
@@ -386,7 +401,8 @@ jobs:
       # is rejected as non-fast-forward
       - name: git commit README.md
         id: commit
-        if: ${{ github.event_name == 'release' }}
+        # a prerelease doesn't publish the image tag of the README examples
+        if: ${{ github.event_name == 'release' && !github.event.release.prerelease }}
         run: &commit_readme |
           cp README.md "${RUNNER_TEMP}/README.md"
           git fetch --depth=1 origin main
