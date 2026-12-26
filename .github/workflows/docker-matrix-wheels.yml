@@ -243,7 +243,8 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           path: ${{ runner.temp }}/digests
-          pattern: digests-${{ matrix.name }}-*
+          # the platform suffix keeps e.g. wireguard from also matching the digests of wireguard-qr
+          pattern: digests-${{ matrix.name }}-linux_*
           merge-multiple: true
 
       - name: check digests
